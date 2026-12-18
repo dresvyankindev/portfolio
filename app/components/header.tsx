@@ -35,7 +35,7 @@ const Header = () => {
     return (
         <>
             <motion.header
-                className="sticky top-4 z-50 container mx-auto grid grid-cols-[auto_1fr_auto] items-center bg-background/35 border border-border backdrop-blur-2xl py-3 px-4 sm:py-4 sm:px-6 rounded-3xl"
+                className="sticky top-4 z-50 container mx-auto grid grid-cols-[auto_1fr_auto] items-center bg-background/35 border border-border backdrop-blur-2xl py-3 px-4 sm:py-4 sm:px-6 rounded-2xl shadow-lg shadow-black/10"
                 initial={{
                     y: -20,
                     opacity: 0,

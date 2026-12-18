@@ -15,7 +15,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ru"
       className={`${fontVariables} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col px-4">
+      <body className="min-h-screen flex flex-col px-4">
         <Providers>{children}</Providers>
       </body>
     </html>
