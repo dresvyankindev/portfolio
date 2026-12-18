@@ -3,6 +3,7 @@
 import React, { useRef } from 'react'
 import { TransitionRouter } from 'next-transition-router'
 import { animate } from 'framer-motion'
+import Header from '../header'
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -47,7 +48,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
         return () => controls.stop()
       }}
     >
-      <div ref={wrapperRef} className="flex flex-1 flex-col">
+      <Header />
+      <div ref={wrapperRef} className="flex flex-1 flex-col pb-24 lg:pb-0">
         {children}
       </div>
     </TransitionRouter>

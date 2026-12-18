@@ -4,6 +4,11 @@ import "./styles/globals.css";
 import Header from "./components/header";
 import Providers from "./components/providers/providers";
 
+export const metadata: Metadata = {
+  title: 'Denver - главная',
+  description: 'Сайт-портфолио'
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -11,7 +16,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${fontVariables} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col px-4">
-        <Header />
         <Providers>{children}</Providers>
       </body>
     </html>
