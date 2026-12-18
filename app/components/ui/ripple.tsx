@@ -24,9 +24,14 @@ export function useRipple() {
     if (event.pointerType === 'mouse' && event.button !== 0) return
 
     const rect = event.currentTarget.getBoundingClientRect()
-    const size = Math.max(rect.width, rect.height) * 2
-    const x = event.clientX - rect.left - size / 2
-    const y = event.clientY - rect.top - size / 2
+    const clickX = event.clientX - rect.left
+    const clickY = event.clientY - rect.top
+    const maxX = Math.max(clickX, rect.width - clickX)
+    const maxY = Math.max(clickY, rect.height - clickY)
+    const radius = Math.hypot(maxX, maxY)
+    const size = Math.ceil(radius * 2)
+    const x = clickX - size / 2
+    const y = clickY - size / 2
 
     setRipples((prev) => [
       ...prev,

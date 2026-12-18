@@ -22,19 +22,19 @@ const baseStyles =
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    'bg-linear-to-r from-brand-first to-brand-second text-background font-semibold shadow-sm shadow-brand-second/20 hover:brightness-110',
+    'bg-foreground text-background font-semibold',
   secondary:
     'bg-surface-elevated text-foreground border border-border hover:border-border-strong hover:bg-surface-elevated/80',
   outline:
-    'bg-transparent text-foreground border border-border-strong hover:border-brand-first/60 hover:bg-brand-subtle/40 hover:text-brand-first',
+    'bg-transparent text-foreground border border-border-strong hover:border-foreground/60 hover:bg-foreground/10',
   ghost:
     'bg-transparent text-muted hover:bg-surface-elevated/70 hover:text-foreground',
 }
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-10 px-4 text-sm',
-  lg: 'h-12 px-6 text-base',
+  sm: 'h-8 px-3 text-sm',
+  md: 'h-10 px-4 text-base',
+  lg: 'h-12 px-6 text-lg',
   icon: 'h-10 w-10 p-0',
 }
 

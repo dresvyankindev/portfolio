@@ -8,7 +8,7 @@ const Background = dynamic(() =>
 
 export default function HomePage() {
   return (
-    <main className="relative min-h-screen">
+    <main className="relative">
       <Background
         colors={['#080B10', '#0E131B', '#0A2530', '#0095FF', '#00FFE1']}
         distortion={0.8}
