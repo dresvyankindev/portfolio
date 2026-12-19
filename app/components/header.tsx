@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Logo from './logo'
 import Button from './ui/button'
 import { FaCode, FaList } from 'react-icons/fa6'
@@ -7,8 +8,9 @@ import { FaHome } from 'react-icons/fa'
 import { RiTelegram2Fill } from 'react-icons/ri'
 import { TbBrandGithubFilled } from 'react-icons/tb'
 import { usePathname } from 'next/navigation'
-import { motion } from 'framer-motion'
+import { motion, useMotionValueEvent, useScroll } from 'framer-motion'
 import { useTransitionRouter } from 'next-transition-router'
+import { cn } from '@/lib/cn'
 
 const links = [
     {
@@ -28,14 +30,51 @@ const links = [
     },
 ]
 
+const socials = [
+    {
+        icon: <TbBrandGithubFilled className="text-lg" />,
+        label: 'GitHub',
+        href: 'https://github.com',
+    },
+    {
+        icon: <RiTelegram2Fill className="text-lg" />,
+        label: 'Telegram',
+        href: 'https://t.me',
+    },
+]
+
+const pillTransition = {
+    type: 'spring' as const,
+    stiffness: 420,
+    damping: 34,
+}
+
 const Header = () => {
     const router = useTransitionRouter()
     const pathname = usePathname()
+    const { scrollY } = useScroll()
+    const [scrolled, setScrolled] = useState(false)
+
+    useMotionValueEvent(scrollY, 'change', (latest) => {
+        setScrolled(latest > 24)
+    })
 
     return (
         <>
+            {/* Мягкое верхнее затемнение на мобильных */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-x-0 top-0 z-40 h-24 bg-linear-to-b from-background/50 to-transparent lg:hidden"
+            />
+
             <motion.header
-                className="sticky top-4 z-50 container mx-auto grid grid-cols-[auto_1fr_auto] items-center bg-background/35 border border-border backdrop-blur-2xl py-3 px-4 sm:py-4 sm:px-6 rounded-2xl shadow-lg shadow-black/10"
+                className={cn(
+                    'sticky top-4 z-50 container mx-auto grid grid-cols-[auto_1fr_auto] items-center overflow-visible rounded-2xl border backdrop-blur-2xl transition-[background-color,border-color,padding,box-shadow] duration-300',
+                    'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]',
+                    scrolled
+                        ? 'bg-surface/75 border-border-strong/80 py-2.5 px-4 sm:py-3 sm:px-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_12px_32px_-8px_rgba(0,0,0,0.6)]'
+                        : 'bg-surface/45 border-border/80 py-3 px-4 sm:py-3.5 sm:px-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07),0_8px_24px_-8px_rgba(0,0,0,0.35)]'
+                )}
                 initial={{
                     y: -20,
                     opacity: 0,
@@ -46,65 +85,92 @@ const Header = () => {
                 }}
                 transition={{
                     ease: 'circOut',
-                    duration: 1
+                    duration: 0.7,
                 }}
             >
-                <div className="flex items-center gap-2">
-                    <Logo size={32} />
-                    <span className='text-xl font-medium'>Denver</span>
-                </div>
+                {/* Верхний блик в цветах бренда */}
+                <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-6 top-0 h-px bg-linear-to-r from-transparent via-brand-first/45 to-transparent"
+                />
 
-                <nav className="hidden lg:flex gap-2 justify-center" aria-label="Основная навигация">
-                    {
-                        links.map((l) => {
-                            const selected = pathname === l.href
+                {/* Логотип */}
+                <button
+                    type="button"
+                    onClick={() => router.push('/')}
+                    className="group flex items-center gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-first/60 rounded-xl"
+                >
+                    <span className="transition-transform duration-300 group-hover:scale-105 group-active:scale-95">
+                        <Logo size={32} />
+                    </span>
+                    <span className="font-display text-base sm:text-lg font-bold tracking-tight text-foreground transition-colors duration-200 group-hover:text-brand-first">
+                        Denver
+                    </span>
+                </button>
 
-                            return (
+                {/* Десктопная навигация внутри трека */}
+                <nav
+                    aria-label="Основная навигация"
+                    className="relative hidden lg:flex items-center gap-1 justify-self-center overflow-visible rounded-2xl border border-border/70 bg-background/45 p-1 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]"
+                >
+                    {links.map((l) => {
+                        const selected = pathname === l.href
+
+                        return (
+                            <div key={l.href} className="relative">
+                                {selected && (
+                                    <motion.span
+                                        layoutId="desktop-nav-pill"
+                                        transition={pillTransition}
+                                        className="pointer-events-none absolute inset-0 z-0 rounded-xl border border-brand-first/35 bg-brand-subtle shadow-[0_0_18px_-6px_rgba(0,255,225,0.45)]"
+                                    />
+                                )}
                                 <Button
                                     variant="ghost"
+                                    size="sm"
                                     data-selected={selected}
-                                    className="hover:bg-foreground/10 data-[selected=true]:text-background text-foreground"
                                     onClick={() => router.push(l.href)}
-                                    key={l.href}
+                                    className={cn(
+                                        'relative z-10 h-9 px-4 text-sm font-medium transition-colors duration-200',
+                                        selected
+                                            ? 'text-brand-first hover:bg-transparent hover:text-brand-first'
+                                            : 'text-muted hover:bg-foreground/5 hover:text-foreground'
+                                    )}
                                 >
-                                    <span className='relative z-10 flex items-center gap-2'>
+                                    <span className="flex items-center gap-2">
                                         {l.icon}
                                         {l.label}
                                     </span>
-                                    {
-                                        selected && (
-                                            <motion.span
-                                                layoutId='desktop-nav-pill'
-                                                className='absolute inset-0 rounded-[inherit] bg-foreground'
-                                            />
-                                        )
-                                    }
                                 </Button>
-                            )
-                        })
-                    }
+                            </div>
+                        )
+                    })}
                 </nav>
 
-                <div className="col-start-3 flex gap-2 justify-self-end">
-                    <Button
-                        size='icon'
-                        className='text-foreground'
-                        variant='outline'
-                        aria-label="GitHub"
-                    >
-                        <TbBrandGithubFilled />
-                    </Button>
-                    <Button
-                        size='icon'
-                        className='text-foreground'
-                        variant='outline'
-                        aria-label="Telegram"
-                    >
-                        <RiTelegram2Fill />
-                    </Button>
+                {/* Соцсети (обычные внешние ссылки без transition-router) */}
+                <div className="col-start-3 flex items-center gap-2 justify-self-end">
+                    {socials.map((s) => (
+                        <a
+                            key={s.label}
+                            href={s.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={s.label}
+                            className="inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-border-strong bg-background/35 text-muted transition-all duration-200 hover:border-brand-first/50 hover:bg-brand-subtle/50 hover:text-brand-first hover:shadow-[0_0_16px_-4px_rgba(0,255,225,0.35)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-first/60"
+                        >
+                            {s.icon}
+                        </a>
+                    ))}
                 </div>
             </motion.header>
 
+            {/* Мягкое нижнее затемнение на мобильных */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-28 bg-linear-to-t from-background/50 to-transparent lg:hidden"
+            />
+
+            {/* Мобильный Bottom Bar */}
             <motion.nav
                 aria-label="Мобильная навигация"
                 className="fixed bottom-4 inset-x-4 z-50 mx-auto max-w-md lg:hidden"
@@ -118,40 +184,45 @@ const Header = () => {
                 }}
                 transition={{
                     ease: 'circOut',
-                    duration: 0.7
+                    duration: 0.7,
                 }}
             >
-                <div className="grid grid-cols-3 gap-1 bg-background/55 border border-border backdrop-blur-2xl p-1.5 rounded-2xl shadow-lg shadow-black/40">
-                    {
-                        links.map((l) => {
-                            const selected = pathname === l.href
+                <div className="relative grid grid-cols-3 gap-1 overflow-visible rounded-2xl border border-border-strong/70 bg-surface/65 p-1.5 backdrop-blur-2xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_12px_32px_-4px_rgba(0,0,0,0.65)]">
+                    <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-6 top-0 h-px bg-linear-to-r from-transparent via-brand-first/40 to-transparent"
+                    />
+                    {links.map((l) => {
+                        const selected = pathname === l.href
 
-                            return (
+                        return (
+                            <div key={l.href} className="relative">
+                                {selected && (
+                                    <motion.span
+                                        layoutId="mobile-nav-pill"
+                                        transition={pillTransition}
+                                        className="pointer-events-none absolute inset-0 z-0 rounded-xl border border-brand-first/35 bg-brand-subtle shadow-[0_0_18px_-6px_rgba(0,255,225,0.45)]"
+                                    />
+                                )}
                                 <Button
-                                    key={l.href}
                                     variant="ghost"
                                     data-selected={selected}
                                     onClick={() => router.push(l.href)}
-                                    className="h-auto flex-col gap-1 py-2 px-2 hover:bg-foreground/10 data-[selected=true]:text-background text-muted"
+                                    className={cn(
+                                        'relative z-10 w-full h-auto flex-col gap-1 py-2 px-2 transition-colors duration-200',
+                                        selected
+                                            ? 'text-brand-first hover:bg-transparent hover:text-brand-first'
+                                            : 'text-muted hover:bg-foreground/5 hover:text-foreground'
+                                    )}
                                 >
-                                    <span className="relative z-10 text-base">
-                                        {l.icon}
-                                    </span>
-                                    <span className="relative z-10 text-[11px] leading-none font-medium">
+                                    <span className="text-base">{l.icon}</span>
+                                    <span className="text-[11px] leading-none font-medium">
                                         {l.label}
                                     </span>
-                                    {
-                                        selected && (
-                                            <motion.span
-                                                layoutId="mobile-nav-pill"
-                                                className="absolute inset-0 rounded-[inherit] bg-foreground"
-                                            />
-                                        )
-                                    }
                                 </Button>
-                            )
-                        })
-                    }
+                            </div>
+                        )
+                    })}
                 </div>
             </motion.nav>
         </>
