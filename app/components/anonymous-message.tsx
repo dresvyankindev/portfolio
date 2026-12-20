@@ -1,13 +1,47 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
-import { RiSendPlane2Fill, RiCheckLine } from 'react-icons/ri'
+import React, { useEffect, useRef, useState } from 'react'
+import {
+  RiAttachment2,
+  RiCheckLine,
+  RiCloseLine,
+  RiFileTextLine,
+  RiImageLine,
+  RiSendPlane2Fill,
+} from 'react-icons/ri'
 import Button from './ui/button'
 import { Textarea } from './ui/input'
 import { cn } from '@/lib/cn'
 
 const MAX_LENGTH = 1000
+const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024 // 4 MB
 const STORAGE_KEY = 'anon_msg_next_allowed_at'
+
+const ALLOWED_FILE_TYPES: Record<string, string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+  'image/gif': ['.gif'],
+  'application/pdf': ['.pdf'],
+  'text/plain': ['.txt'],
+}
+
+const ACCEPT_ATTR =
+  '.jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain'
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} Б`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} КБ`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`
+}
+
+function isAllowedFile(file: File): boolean {
+  const allowedExts = ALLOWED_FILE_TYPES[file.type]
+  if (!allowedExts) return false
+  const dotIndex = file.name.lastIndexOf('.')
+  if (dotIndex === -1) return false
+  return allowedExts.includes(file.name.slice(dotIndex).toLowerCase())
+}
 
 function formatRemaining(nextAllowedAt: number, now: number): string {
   const diffMs = nextAllowedAt - now
@@ -25,12 +59,14 @@ function formatRemaining(nextAllowedAt: number, now: number): string {
 
 export function AnonymousMessage({ className }: { className?: string }) {
   const [message, setMessage] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [website, setWebsite] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
   const [feedback, setFeedback] = useState('')
   const [nextAllowedAt, setNextAllowedAt] = useState<number | null>(null)
   const [now, setNow] = useState<number | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const syncCooldown = () => {
@@ -65,7 +101,49 @@ export function AnonymousMessage({ className }: { className?: string }) {
   const remainingLength = MAX_LENGTH - message.length
   const isNearLimit = remainingLength <= 100
   const canSubmit =
-    !isSubmitting && !isCoolingDown && message.trim().length > 0 && message.length <= MAX_LENGTH
+    !isSubmitting &&
+    !isCoolingDown &&
+    message.length <= MAX_LENGTH &&
+    (message.trim().length > 0 || file !== null)
+
+  const clearFile = () => {
+    setFile(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = event.target.files?.[0]
+    if (!selected) return
+
+    if (selected.size === 0) {
+      setStatus('error')
+      setFeedback('Файл пустой.')
+      clearFile()
+      return
+    }
+
+    if (selected.size > MAX_FILE_SIZE_BYTES) {
+      setStatus('error')
+      setFeedback('Файл слишком большой. Максимум 4 МБ.')
+      clearFile()
+      return
+    }
+
+    if (!isAllowedFile(selected)) {
+      setStatus('error')
+      setFeedback('Допустимы только JPG, PNG, WebP, GIF, PDF и TXT.')
+      clearFile()
+      return
+    }
+
+    setFile(selected)
+    if (status === 'error') {
+      setStatus('idle')
+      setFeedback('')
+    }
+  }
 
   const saveCooldown = (timestamp: number) => {
     setNow(Date.now())
@@ -85,15 +163,16 @@ export function AnonymousMessage({ className }: { className?: string }) {
     setFeedback('')
 
     try {
+      const formData = new FormData()
+      formData.append('message', message.trim())
+      formData.append('website', website)
+      if (file) {
+        formData.append('file', file)
+      }
+
       const res = await fetch('/api/messages', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: message.trim(),
-          website,
-        }),
+        body: formData,
       })
 
       const data = (await res.json().catch(() => ({}))) as {
@@ -112,6 +191,7 @@ export function AnonymousMessage({ className }: { className?: string }) {
       }
 
       setMessage('')
+      clearFile()
       setStatus('success')
       setFeedback('Сообщение отправлено анонимно.')
       if (typeof data.nextAllowedAt === 'number') {
@@ -194,6 +274,41 @@ export function AnonymousMessage({ className }: { className?: string }) {
         className="min-h-24 sm:min-h-28 text-sm sm:text-base"
       />
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={ACCEPT_ATTR}
+        onChange={handleFileChange}
+        disabled={isSubmitting || isCoolingDown}
+        className="hidden"
+        aria-label="Прикрепить файл"
+      />
+
+      {file && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-elevated/80 px-3 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            {file.type.startsWith('image/') ? (
+              <RiImageLine className="size-4 shrink-0 text-brand-first" />
+            ) : (
+              <RiFileTextLine className="size-4 shrink-0 text-brand-second" />
+            )}
+            <span className="truncate text-foreground">{file.name}</span>
+            <span className="shrink-0 font-mono text-subtle">
+              {formatFileSize(file.size)}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={clearFile}
+            disabled={isSubmitting}
+            aria-label="Убрать файл"
+            className="shrink-0 rounded-md p-1 text-muted transition-colors hover:bg-foreground/10 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+          >
+            <RiCloseLine className="size-4" />
+          </button>
+        </div>
+      )}
+
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <span
@@ -220,16 +335,30 @@ export function AnonymousMessage({ className }: { className?: string }) {
           )}
         </div>
 
-        <Button
-          type="submit"
-          size="md"
-          isLoading={isSubmitting}
-          disabled={!canSubmit}
-          rightIcon={!isSubmitting ? <RiSendPlane2Fill className="size-4" /> : undefined}
-          className="w-full sm:w-auto shrink-0 bg-foreground text-background hover:bg-foreground/90"
-        >
-          {isSubmitting ? 'Отправка...' : 'Отправить'}
-        </Button>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            disabled={isSubmitting || isCoolingDown}
+            onClick={() => fileInputRef.current?.click()}
+            title="Прикрепить файл (до 4 МБ: JPG, PNG, WebP, GIF, PDF, TXT)"
+            aria-label="Прикрепить файл"
+            className="shrink-0"
+          >
+            <RiAttachment2 className="size-4" />
+          </Button>
+          <Button
+            type="submit"
+            size="md"
+            isLoading={isSubmitting}
+            disabled={!canSubmit}
+            rightIcon={!isSubmitting ? <RiSendPlane2Fill className="size-4" /> : undefined}
+            className="flex-1 sm:flex-none sm:w-auto shrink-0 bg-foreground text-background hover:bg-foreground/90"
+          >
+            {isSubmitting ? 'Отправка...' : 'Отправить'}
+          </Button>
+        </div>
       </div>
     </form>
   )

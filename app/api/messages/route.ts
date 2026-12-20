@@ -2,9 +2,40 @@ import { createHash } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 
 const MAX_MESSAGE_LENGTH = 1000
+const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024 // 4 MB (запас до лимита Vercel 4.5 MB)
+const TELEGRAM_CAPTION_LIMIT = 1024
 const RATE_LIMIT_SECONDS = 24 * 60 * 60
 const RATE_LIMIT_MS = RATE_LIMIT_SECONDS * 1000
 const COOKIE_NAME = 'anon_msg_last_sent'
+
+const ALLOWED_FILE_TYPES: Record<string, string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+  'image/gif': ['.gif'],
+  'application/pdf': ['.pdf'],
+  'text/plain': ['.txt'],
+}
+
+const PHOTO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+function getFileExtension(filename: string): string {
+  const dotIndex = filename.lastIndexOf('.')
+  if (dotIndex === -1) return ''
+  return filename.slice(dotIndex).toLowerCase()
+}
+
+function isAllowedFile(file: File): boolean {
+  const allowedExts = ALLOWED_FILE_TYPES[file.type]
+  if (!allowedExts) return false
+  const ext = getFileExtension(file.name)
+  return allowedExts.includes(ext)
+}
+
+function sanitizeFilename(name: string): string {
+  const base = name.split(/[\\/]/).pop() || 'file'
+  return base.replace(/[^\p{L}\p{N}._-]/gu, '_').slice(0, 100) || 'file'
+}
 
 const globalForRateLimit = globalThis as typeof globalThis & {
   __anonMsgRateLimit?: Map<string, number>
@@ -121,7 +152,7 @@ async function releaseRateLimit(ipHash: string): Promise<void> {
   getMemoryStore().delete(ipHash)
 }
 
-async function sendToTelegram(message: string): Promise<void> {
+async function sendToTelegram(message: string, file: File | null): Promise<void> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN
   const chatId = process.env.TELEGRAM_CHAT_ID
 
@@ -129,11 +160,62 @@ async function sendToTelegram(message: string): Promise<void> {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('Telegram credentials are not configured')
     }
-    console.info('[anon-message][dev]', message)
+    console.info('[anon-message][dev]', {
+      message,
+      file: file ? { name: file.name, type: file.type, size: file.size } : null,
+    })
     return
   }
 
-  const text = `Новое анонимное сообщение с сайта:\n\n${message}`
+  const captionPrefix = 'Анонимное сообщение:\n\n'
+  const text = message ? `${captionPrefix}${message}` : 'Анонимный файл с сайта'
+
+  if (file) {
+    const isPhoto = PHOTO_MIME_TYPES.has(file.type)
+    const endpoint = isPhoto ? 'sendPhoto' : 'sendDocument'
+    const fieldName = isPhoto ? 'photo' : 'document'
+
+    const formData = new FormData()
+    formData.append('chat_id', chatId)
+    formData.append(
+      fieldName,
+      new Blob([await file.arrayBuffer()], { type: file.type }),
+      sanitizeFilename(file.name)
+    )
+    if (text.length <= TELEGRAM_CAPTION_LIMIT) {
+      formData.append('caption', text)
+    }
+
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/${endpoint}`, {
+      method: 'POST',
+      body: formData,
+      cache: 'no-store',
+    })
+
+    if (!res.ok) {
+      throw new Error(`Telegram API error: ${res.status}`)
+    }
+
+    if (text.length > TELEGRAM_CAPTION_LIMIT) {
+      const textRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text,
+          disable_web_page_preview: true,
+        }),
+        cache: 'no-store',
+      })
+      if (!textRes.ok) {
+        throw new Error(`Telegram API error: ${textRes.status}`)
+      }
+    }
+
+    return
+  }
 
   const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
@@ -154,26 +236,61 @@ async function sendToTelegram(message: string): Promise<void> {
 }
 
 export async function POST(request: NextRequest) {
-  let body: unknown
-  try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json(
-      { error: 'Некорректный формат запроса.' },
-      { status: 400 }
-    )
-  }
+  let rawMessage: unknown = ''
+  let website: unknown = ''
+  let file: File | null = null
 
-  if (!body || typeof body !== 'object') {
-    return NextResponse.json(
-      { error: 'Некорректные данные.' },
-      { status: 400 }
-    )
-  }
+  const contentType = request.headers.get('content-type') || ''
 
-  const { message: rawMessage, website } = body as {
-    message?: unknown
-    website?: unknown
+  if (contentType.includes('multipart/form-data')) {
+    let formData: FormData
+    try {
+      formData = await request.formData()
+    } catch {
+      return NextResponse.json(
+        { error: 'Некорректный формат формы.' },
+        { status: 400 }
+      )
+    }
+
+    rawMessage = formData.get('message') ?? ''
+    website = formData.get('website') ?? ''
+
+    const uploadedFiles = formData
+      .getAll('file')
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0)
+
+    if (uploadedFiles.length > 1) {
+      return NextResponse.json(
+        { error: 'Можно прикрепить только 1 файл.' },
+        { status: 400 }
+      )
+    }
+
+    if (uploadedFiles.length === 1) {
+      file = uploadedFiles[0]
+    }
+  } else {
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json(
+        { error: 'Некорректный формат запроса.' },
+        { status: 400 }
+      )
+    }
+
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { error: 'Некорректные данные.' },
+        { status: 400 }
+      )
+    }
+
+    const parsed = body as { message?: unknown; website?: unknown }
+    rawMessage = parsed.message ?? ''
+    website = parsed.website ?? ''
   }
 
   // Honeypot: молча отвечаем успехом ботам
@@ -183,15 +300,15 @@ export async function POST(request: NextRequest) {
 
   if (typeof rawMessage !== 'string') {
     return NextResponse.json(
-      { error: 'Введите текст сообщения.' },
+      { error: 'Некорректный текст сообщения.' },
       { status: 400 }
     )
   }
 
   const message = rawMessage.trim()
-  if (message.length === 0) {
+  if (message.length === 0 && !file) {
     return NextResponse.json(
-      { error: 'Сообщение не может быть пустым.' },
+      { error: 'Введите сообщение или прикрепите файл.' },
       { status: 400 }
     )
   }
@@ -201,6 +318,22 @@ export async function POST(request: NextRequest) {
       { error: `Максимум ${MAX_MESSAGE_LENGTH} символов.` },
       { status: 400 }
     )
+  }
+
+  if (file) {
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      return NextResponse.json(
+        { error: 'Файл слишком большой. Максимум 4 МБ.' },
+        { status: 400 }
+      )
+    }
+
+    if (!isAllowedFile(file)) {
+      return NextResponse.json(
+        { error: 'Допустимы только JPG, PNG, WebP, GIF, PDF и TXT.' },
+        { status: 400 }
+      )
+    }
   }
 
   // Дополнительная проверка по cookie (1 сообщение в 24 часа)
@@ -243,7 +376,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await sendToTelegram(message)
+    await sendToTelegram(message, file)
   } catch (err) {
     await releaseRateLimit(ipHash)
     console.error('[anon-message] delivery failed:', err)
