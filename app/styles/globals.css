@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  /* === Brand === */
+  --color-brand-first: #00FFE1;
+  --color-brand-second: #0095FF;
+  --color-brand-subtle: #0A2530;
+
+  /* === Фоны и поверхности (классическая тёмная тема с холодным подтоном) === */
+  --color-background: #080B10;
+  --color-surface: #0E131B;
+  --color-surface-elevated: #151C27;
+
+  /* === Границы и разделители === */
+  --color-border: #1E2836;
+  --color-border-strong: #2D3B4E;
+
+  /* === Текст === */
+  --color-foreground: #F0F6FC;
+  --color-muted: #8B9BB0;
+  --color-subtle: #5B6B80;
+
+  /* === Статусы === */
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+}
+
+@theme inline {
+  /* === Шрифты === */
+  --font-sans: var(--font-google-sans), system-ui, sans-serif;
+  --font-display: var(--font-unbounded), sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), monospace;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: var(--color-brand-first);
+    color: var(--color-background);
+  }
+}
